@@ -1,5 +1,7 @@
 plugins { id 'com.android.application' }
 
+def buildNo = (project.findProperty('buildNo') ?: '1').toString().toInteger()
+
 android {
     namespace 'com.bankai.baderverse'
     compileSdk 34
@@ -7,8 +9,8 @@ android {
         applicationId 'com.bankai.baderverse'
         minSdk 26
         targetSdk 34
-        versionCode (project.findProperty('buildNo') ?: '1') as int
-        versionName "0.4.${project.findProperty('buildNo') ?: '0'}"
+        versionCode buildNo
+        versionName "0.4." + buildNo
     }
     buildTypes {
         release { minifyEnabled false }
