@@ -7,8 +7,8 @@ android {
         applicationId 'com.bankai.baderverse'
         minSdk 26
         targetSdk 34
-        versionCode 1
-        versionName '0.4.0'
+        versionCode (project.findProperty('buildNo') ?: '1') as int
+        versionName "0.4.${project.findProperty('buildNo') ?: '0'}"
     }
     buildTypes {
         release { minifyEnabled false }

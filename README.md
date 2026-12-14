@@ -3,7 +3,7 @@
 근미래 사이버펑크 콤보 액션 횡스크롤 — 안드로이드 APK (WebView + HTML5 캔버스).
 
 ## APK 받기
-GitHub → **Actions** 탭 → 가장 최근 "Build APK" 실행 → 아래 **Artifacts**의 `baderverse-apk` 다운로드 → 압축 풀고 `app-debug.apk` 설치.
+GitHub 저장소 오른쪽 **Releases** → 최신 버전 → Assets의 `Baderverse-v0.4.N.apk` 다운로드 후 설치. (main에 푸시할 때마다 새 릴리즈가 자동으로 올라감)
 
 ## 고칠 곳
 | 파일 | 내용 |

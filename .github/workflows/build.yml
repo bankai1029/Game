@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -17,9 +20,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon -PbuildNo=${{ github.run_number }}
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk Baderverse-v0.4.${{ github.run_number }}.apk
       - uses: actions/upload-artifact@v4
         with:
           name: baderverse-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: Baderverse-v0.4.${{ github.run_number }}.apk
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.4.${{ github.run_number }}
+          name: 바더유니버스 v0.4.${{ github.run_number }}
+          body: |
+            ${{ github.event.head_commit.message }}
+
+            아래 Assets의 **Baderverse-v0.4.${{ github.run_number }}.apk**를 받아 설치하세요.
+          files: Baderverse-v0.4.${{ github.run_number }}.apk
+          make_latest: true
