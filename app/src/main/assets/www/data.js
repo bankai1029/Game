@@ -23,8 +23,8 @@ const expNeed = lv => 40 + lv * 25;
 // 일반 적
 const ENEMY = {
   cop:    { name: '치안 로봇',   hp: 45, w: 12, h: 19, spd: 0.75, dmg: 10, exp: 8, wind: 26 },
-  drone:  { name: '드론',        hp: 26, w: 12, h: 9,  spd: 1.0,  dmg: 8,  exp: 6, fly: true },
-  bomber: { name: '자폭 드론',   hp: 14, w: 12, h: 9,  spd: 1.25, dmg: 16, exp: 6, fly: true },
+  drone:  { name: '드론',        hp: 26, w: 22, h: 18, spd: 1.0,  dmg: 8,  exp: 6, fly: true },
+  bomber: { name: '자폭 드론',   hp: 14, w: 20, h: 16, spd: 1.25, dmg: 16, exp: 6, fly: true },
   shield: { name: '방패 로봇',   hp: 75, w: 14, h: 19, spd: 0.55, dmg: 12, exp: 12, shield: true, heavy: true, wind: 28 },
   sec:    { name: '보안 로봇',   hp: 42, w: 11, h: 19, spd: 1.2,  dmg: 12, exp: 9, wind: 18 },
   turret: { name: '포탑',        hp: 40, w: 12, h: 9,  spd: 0,    dmg: 9,  exp: 6, fixed: true },
@@ -101,7 +101,7 @@ const STAGES = [
       },
       {
         bg: 'factory', len: 3500, dark: 0.34, bgm: 'factory',
-        plats: [[900, 120, 50], [970, 96, 40], [1030, 72, 40], [1090, 50, 44], [1150, 50, 240, 'float'], [1520, 62, 40, 'float'], [1660, 116, 30], [1800, 116, 30], [2430, 108, 50], [2600, 104, 50]],
+        plats: [[900, 120, 50], [970, 96, 40], [1030, 72, 40], [1090, 50, 44], [1150, 50, 240, 'float'], [1520, 36, 40, 'float'], [1660, 116, 30], [1800, 116, 30], [2430, 108, 50], [2600, 104, 50]],
         solids: [[460, 134, 14, 14, 'crate'], [1580, 128, 28, 20, 'machine']],
         objs: [
           { t: 'sign', x: 140, y: 96, text: '컨베이어 — 흐름을 거슬러라', icon: null },
@@ -109,7 +109,7 @@ const STAGES = [
           { t: 'crateB', x: 440 },
           { t: 'sign', x: 880, y: 92, text: '칩 신호 — 위로', icon: 'jump' },
           { t: 'sign', x: 1250, y: 30, text: '중력장 제어로 더 높이', icon: 'skill' },
-          { t: 'frag', x: 1540, y: 50, id: 'a' },
+          { t: 'frag', x: 1540, y: 24, id: 'a' },
           { t: 'sign', x: 1620, y: 92, text: '전류 바닥 — 꺼진 틈을 노려라', icon: null },
           { t: 'epanel', x: 1640, w: 56, per: 150, on: 64, off0: 0 }, { t: 'epanel', x: 1710, w: 56, per: 150, on: 64, off0: 50 }, { t: 'epanel', x: 1780, w: 56, per: 150, on: 64, off0: 100 },
           { t: 'terminal', x: 1920 },

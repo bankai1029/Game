@@ -410,11 +410,12 @@ function drawMenu() {
     txt('조이스틱 이동 · 공격 3연타 · 공중 ▼+공격 = 내려찍기 · 발판 ▼+점프 = 내려가기', W / 2, H - 26, 'g7', '#8a92a6', 'c');
   } else if (m === 'settings') {
     ctx.fillStyle = 'rgba(3,4,8,0.6)'; ctx.fillRect(0, 0, W, H);
-    metalPanel(W / 2 - 110, 24, 220, 120, { c: 5 });
-    txt('SETTINGS', W / 2, 32, 'g11b', '#52f2ff', 'c');
-    let y = 50;
+    metalPanel(W / 2 - 110, 20, 220, 142, { c: 5 });
+    txt('SETTINGS', W / 2, 28, 'g11b', '#52f2ff', 'c');
+    let y = 44;
     btn(W / 2 - 90, y, 180, 18, '배경음악', () => { s.bgm = !s.bgm; writeSave(); if (s.bgm) { BGM.song = null; playBGM(BGM.want || 'title'); } else stopBGM(); }, { sub: s.bgm ? 'ON' : 'OFF' }); y += 21;
     btn(W / 2 - 90, y, 180, 18, '효과음', () => { s.sfx = !s.sfx; writeSave(); }, { sub: s.sfx ? 'ON' : 'OFF' }); y += 21;
+    btn(W / 2 - 90, y, 180, 18, '임팩트 프레임', () => { s.flashFx = !s.flashFx; writeSave(); }, { sub: s.flashFx !== false ? 'ON' : 'OFF (번쩍임 끄기)' }); y += 21;
     btn(W / 2 - 90, y, 180, 18, '개발자 모드', () => { s.dev = !s.dev; writeSave(); }, { sub: s.dev ? 'ON · 전부 해금' : 'OFF' }); y += 21;
     btn(W / 2 - 90, y, 86, 16, '← 뒤로', () => { G.menu = G.menuFrom || 'title'; G.menuSel = 0; }, { center: true, font: 'g9' });
     btn(W / 2 + 4, y, 86, 16, '세이브 초기화', () => { if (confirm('레벨·칩·진행도를 초기화할까요?')) { G.save = Object.assign(loadSave(), { cleared: 0, lvl: 1, exp: 0, chips: [], best: {}, frags: {}, tips: {}, lastSkill: null }); writeSave(); } }, { center: true, font: 'g9' });

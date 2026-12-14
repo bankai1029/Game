@@ -5,7 +5,7 @@
 let W = 384, H = 180, OY = 0, SCALE = 6;
 const GROUND = 148, GRAV = 0.28, MAXFALL = 6.5, AW = 320; // AW = 전투 구역 폭
 const cv = document.getElementById('game');
-const ctx = cv.getContext('2d');
+let ctx = cv.getContext('2d'); const mainCtx = ctx;
 const lc = document.createElement('canvas'); const lctx = lc.getContext('2d');
 
 function fit() {
@@ -38,7 +38,7 @@ function hexA(c, a) { const n = parseInt(c.slice(1, 7), 16); return `rgba(${n >>
 const SAVE_KEY = 'baderverse_save_v2';
 function loadSave() {
   let s = null; try { s = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { }
-  const d = { cleared: 0, lvl: 1, exp: 0, chips: [], dev: false, bgm: true, sfx: true, lastSkill: null, best: {}, frags: {}, tips: {} };
+  const d = { cleared: 0, lvl: 1, exp: 0, chips: [], dev: false, bgm: true, sfx: true, flashFx: true, lastSkill: null, best: {}, frags: {}, tips: {} };
   return Object.assign(d, s || {});
 }
 function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(G.save)); } catch (e) { } }

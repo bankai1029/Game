@@ -40,6 +40,24 @@ function withOutline(src, col = '#0c0b12', diag = false) {
   id.data.set(o); g.putImageData(id, 0, 0); return c;
 }
 
+// 색 외곽선(셀아웃): 이웃 색을 어둡게 섞어 테두리 — 부드럽고 또렷한 질감
+function withOutlineSel(src, base = '#0c0b12', mix = 0.55) {
+  const w = src.width + 2, h = src.height + 2, c = mkc(w, h), g = c.getContext('2d');
+  g.drawImage(src, 1, 1);
+  const id = g.getImageData(0, 0, w, h), d = id.data, o = new Uint8ClampedArray(d);
+  const [br, bg2, bb] = rgbOf(base);
+  const A = (x, y) => x >= 0 && y >= 0 && x < w && y < h && d[(y * w + x) * 4 + 3] > 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4; if (d[i + 3]) continue;
+    let nx = -1, ny = -1;
+    if (A(x, y - 1)) { nx = x; ny = y - 1; } else if (A(x - 1, y)) { nx = x - 1; ny = y; } else if (A(x + 1, y)) { nx = x + 1; ny = y; } else if (A(x, y + 1)) { nx = x; ny = y + 1; }
+    if (nx < 0) continue;
+    const j = (ny * w + nx) * 4;
+    o[i] = d[j] * 0.28 * (1 - mix) + br * mix; o[i + 1] = d[j + 1] * 0.28 * (1 - mix) + bg2 * mix; o[i + 2] = d[j + 2] * 0.28 * (1 - mix) + bb * mix; o[i + 3] = 255;
+  }
+  id.data.set(o); g.putImageData(id, 0, 0); return c;
+}
+
 // 단색 실루엣 (피격 번쩍임·홀로그램)
 function tinted(src, col, a = 1) {
   const c = mkc(src.width, src.height), g = c.getContext('2d');
@@ -95,7 +113,7 @@ function plate(w, h, fn, col, o) { const P = painter(w, h); fn(P, col); P.crisp(
 function composeFrame(fw, fh, ax, ay, layers, outerCol = '#0c0b12') {
   const c = mkc(fw, fh), g = c.getContext('2d');
   for (const [p, x, y] of layers) if (p) g.drawImage(p, x - 1, y - 1);
-  const oc = withOutline(c, outerCol);
+  const oc = outerCol ? withOutline(c, outerCol) : withOutlineSel(c, '#08070c', 0.62);
   return { c: oc, ax: ax + 1, ay: ay + 1, w: oc.width, h: oc.height };
 }
 function part(rows, pal, inner = '#1a1822') { return withOutline(fromGrid(rows, pal), inner); }
@@ -122,51 +140,33 @@ function drawFrame(f, x, y, face = 1, mode = null, alpha = 1) {
 }
 
 // ============================================================
-//  A.E. (16x16 급, 오른쪽을 보는 기준)
+//  사람 (16x16 유지 · 미형 비율: 작은 머리, 긴 다리, 휘날리는 코트)
+//  글자 → 색: 1~4 머리카락(밝음→어두움) 5~7 피부 8 눈빛 9 눈 그늘
+//  m n o p 옷(밝음→어두움) a b c 건틀릿 d 트림 e f 바지 g h 부츠 k 벨트
 // ============================================================
 const PAL_AE = {
-  1: '#f4f7fc', 2: '#c4ccdc', 3: '#7d88a3', 4: '#f5dccd', 5: '#cf9f8f', 6: '#6ff7ff',
-  7: '#596179', 8: '#343846', 9: '#1d1f29', a: '#e6eef8', b: '#9aa9c0', c: '#58647e', d: '#38e0ff',
-  e: '#383a4f', f: '#222334', g: '#15151d', h: '#4f5266', k: '#6c7896',
+  1: '#f7f9fd', 2: '#d3d9e6', 3: '#9aa4bb', 4: '#5f6a86', 5: '#f6dfd2', 6: '#e2bcaa', 7: '#b48676', 8: '#7ffaff', 9: '#1a7f99',
+  m: '#737d9c', n: '#4a5068', o: '#30344a', p: '#1e2030', a: '#eef4fb', b: '#a8b6cc', c: '#5f6b86', d: '#38e0ff',
+  e: '#4a4f68', f: '#2e3248', g: '#17171f', h: '#5a5f78', k: '#8e9ab8',
 };
-const AE_PARTS_SRC = {
-  head: [
-    '....1111..',
-    '..221111..',
-    '.32211111.',
-    '3321111111',
-    '.322114441',
-    '.32544464.',
-    '..3544445.',
-    '...5445...',
-  ],
-  torso: [
-    '..7887..',
-    '.788887d',
-    '.788889d',
-    '.788889d',
-    '.7kkdkkd',
-    '7888899.',
-    '788899..',
-  ],
-  torsoC: [ // 웅크림
-    '..7887..',
-    '.788889d',
-    '.7kkdkk.',
-    '788899d.',
-    '78899...',
-  ],
-  armHang: ['78.', '88.', '89.', '89.', 'aab', 'abc', '.cc'],
-  armFwd: ['7888aaab', '8889abbd', '....bccc'],
-  armBack: ['788.', 'aab.', 'abc.', '.cc.'],
-  armUp: ['aab', 'abd', 'bcc', '78.', '88.', '88.', '89.'],
-  armDown: ['78.', '88.', '89.', 'aab', 'abc', 'bcd', '.c.'],
-  armGuard: ['.aaab.', 'aabbcd', '.cccc.'],
-  armSwF: ['78..', '889.', '.aab', '.abc', '..cc'],
-  armSwB: ['.87', '.98', 'ab.', 'bc.', 'cc.'],
-  barm: ['99', '99', '99', 'cc', 'bc', 'cc'],
-  barmUp: ['cbc', 'ccc', '99.', '99.', '99.'],
-  barmGuard: ['ccccb', 'cbbcc', '.ccc.'],
+const HUMAN_SRC = {
+  head: ['...2111.', '..321111', '.4321211', '43321551', '.4326982', '.436556.', '..44766.'],
+  torso: ['.mkkm.', 'mmnnnm', 'mnnnnd', '.nnnod', '.okdk.'],
+  torsoC: ['.mkkm.', 'mnnnnd', '.okdk.', 'nnnod.'],
+  tail: ['.n', 'no', 'no', 'no', 'o.', 'p.'],
+  tailFly: ['nmm.', 'onnm', '.oon', '...o'],
+  tailUp: ['p..', 'o..', 'no.', '.no', '.nm'],
+  armHang: ['mm', 'mn', 'mo', 'm.', 'ab', 'bc'],
+  armFwd: ['mmnaab', '.oobbd', '....cc'],
+  armBack: ['mm.', 'aab', 'bc.'],
+  armUp: ['aa', 'bd', 'mm', 'mn', 'mo', 'm.'],
+  armDown: ['mm', 'mn', 'mo', 'ab', 'bc', 'cd'],
+  armGuard: ['aaab', 'bbcd'],
+  armSwF: ['mm.', '.mo', '.ab', '.bc'],
+  armSwB: ['.mm', 'mo.', 'ab.', 'bc.'],
+  barm: ['oo', 'op', 'op', 'cc', 'c.'],
+  barmUp: ['cc', 'cb', 'oo', 'op', 'o.'],
+  barmGuard: ['cccb', '.cc.'],
   legs: ['.ffee..', '.ff.ee.', '.ff.ee.', '.gg.gg.', 'ghg.ghh'],
   legsW: ['..ffee...', '.ff...ee.', 'ff.....ee', 'gg.....gg', 'gh.....ghh'],
   legsC: ['.ffeeee.', 'ff....ee', 'gg....gg', 'gh....ghh'],
@@ -177,92 +177,87 @@ const AE_PARTS_SRC = {
   tuck: ['.ffee..', '.ff.ee.', '..gg.gg', '..gh.gh'],
   fall: ['.ffee..', '.ff.ee.', '.ff..ee', '.gg...g', '.gh...h'],
   dash: ['fffee.ee..', 'gg.....ee.', 'gh......ghh'],
-  dead: [
-    '...........2111...',
-    '9988888887d211111.',
-    'gff89999999314461.',
-    'ghe.cbb.....35445.',
-  ],
+  dead: ['.........221..', 'onnnnnnmd2211.', 'gff.nooo432551', 'ghe.cbb..43665'],
 };
 const AE = {};
-function buildAE(pal = PAL_AE, store = AE) {
-  const P = {}; for (const k in AE_PARTS_SRC) P[k] = part(AE_PARTS_SRC[k], pal);
-  const F = (layers) => composeFrame(26, 25, 13, 23, layers);
-  const L = (a, b, c, d, e) => [a, b, c, d, e];
+// 부위 → 색 외곽선 포함 캔버스
+function hpart(rows, pal) { const s = fromGrid(rows, pal), c = mkc(s.width + 2, s.height + 2); c.getContext('2d').drawImage(s, 1, 1); return c; }
+function buildHuman(pal, P0, store, opt = {}) {
+  const P = {}; for (const k in P0) P[k] = hpart(P0[k], pal);
+  const F = (layers) => composeFrame(26, 25, 13, 23, layers, null);
+  const hd = P.head, tr = P.torso, robe = !!opt.robe, legs = robe ? null : P.legs;
+  const tail = opt.noTail ? null : P.tail, tailFly = opt.noTail ? null : P.tailFly, tailUp = opt.noTail ? null : P.tailUp;
+  const hb = P.hairBack || null;
   store.idle = [
-    F([[P.barm, 9, 15], [P.legs, 10, 18], [P.torso, 10, 13], [P.head, 10, 6], [P.armHang, 16, 14]]),
-    F([[P.barm, 9, 16], [P.legs, 10, 18], [P.torso, 10, 13], [P.head, 10, 7], [P.armHang, 16, 15]]),
+    F([[tail, 8, 15], [hb, 7, 11], [legs, 10, 18], [tr, 10, 13], [hd, 9, 7], [P.armHang, 15, 14]]),
+    F([[tail, 8, 16], [hb, 7, 12], [legs, 10, 18], [tr, 10, 13], [hd, 9, 8], [P.armHang, 15, 15]]),
   ];
   store.run = [
-    F([[P.barm, 9, 16], [P.runA, 8, 18], [P.torso, 11, 14], [P.head, 11, 7], [P.armSwB, 15, 15]]),
-    F([[P.barm, 9, 15], [P.runB, 8, 18], [P.torso, 11, 13], [P.head, 11, 6], [P.armHang, 17, 14]]),
-    F([[P.barm, 9, 16], [P.runC, 8, 18], [P.torso, 11, 14], [P.head, 11, 7], [P.armSwF, 17, 15]]),
-    F([[P.barm, 9, 15], [P.runD, 8, 18], [P.torso, 11, 13], [P.head, 11, 6], [P.armHang, 17, 14]]),
+    F([[tailFly, 6, 14], [hb, 8, 12], [robe ? null : P.runA, 8, 18], [tr, 11, 14], [hd, 10, 8], [P.armSwB, 14, 15]]),
+    F([[tailFly, 6, 13], [hb, 8, 11], [robe ? null : P.runB, 8, 18], [tr, 11, 13], [hd, 10, 7], [P.armHang, 16, 14]]),
+    F([[tailFly, 6, 14], [hb, 8, 12], [robe ? null : P.runC, 8, 18], [tr, 11, 14], [hd, 10, 8], [P.armSwF, 15, 15]]),
+    F([[tailFly, 6, 13], [hb, 8, 11], [robe ? null : P.runD, 8, 18], [tr, 11, 13], [hd, 10, 7], [P.armHang, 16, 14]]),
   ];
-  store.jump = F([[P.barmUp, 9, 10], [P.tuck, 10, 18], [P.torso, 10, 12], [P.head, 10, 5], [P.armSwF, 16, 13]]);
-  store.fall = F([[P.barm, 9, 14], [P.fall, 10, 18], [P.torso, 10, 13], [P.head, 10, 6], [P.armSwB, 15, 13]]);
-  store.punch0 = F([[P.barm, 10, 15], [P.legsW, 8, 18], [P.torso, 9, 13], [P.head, 9, 6], [P.armBack, 12, 15]]);
-  store.punch1 = F([[P.barm, 10, 14], [P.legsW, 8, 18], [P.torso, 11, 13], [P.head, 11, 6], [P.armFwd, 16, 15]]);
-  store.upper0 = F([[P.barm, 9, 17], [P.legsC, 9, 19], [P.torsoC, 10, 15], [P.head, 10, 8], [P.armBack, 14, 17]]);
-  store.upper1 = F([[P.barm, 10, 14], [P.legs, 10, 18], [P.torso, 11, 12], [P.head, 11, 5], [P.armUp, 17, 3]]);
-  store.slamUp = F([[P.barmUp, 9, 4], [P.tuck, 10, 18], [P.torso, 10, 12], [P.head, 10, 5], [P.armUp, 16, 2]]);
-  store.slamDown = F([[P.barm, 10, 16], [P.tuck, 9, 18], [P.torso, 10, 12], [P.head, 10, 6], [P.armDown, 15, 16]]);
-  store.land = F([[P.barm, 9, 18], [P.legsC, 9, 19], [P.torsoC, 10, 15], [P.head, 10, 8], [P.armDown, 15, 17]]);
-  store.air = F([[P.barm, 10, 14], [P.tuck, 10, 18], [P.torso, 11, 12], [P.head, 11, 5], [P.armFwd, 16, 14]]);
-  store.dodge = F([[P.dash, 3, 20], [P.torsoC, 11, 16], [P.head, 12, 9], [P.armSwB, 15, 17]]);
-  store.parry = F([[P.barmGuard, 13, 15], [P.legsW, 8, 18], [P.torso, 10, 13], [P.head, 10, 6], [P.armGuard, 14, 13]]);
-  store.hurt = F([[P.barm, 8, 14], [P.legs, 10, 18], [P.torso, 9, 13], [P.head, 8, 7], [P.armSwB, 14, 14]]);
+  if (opt.npc) {
+    store.crouch = F([[tail, 6, 17], [hb, 7, 13], [P.legsC, 9, 19], [P.torsoC, 10, 15], [hd, 9, 9], [P.armSwF, 14, 16]]);
+    store.sit = F([[P.sit, 9, 20], [hb, 7, 12], [tr, 9, 15], [hd, 8, 9], [P.armHeld, 13, 17]]);
+    store.aim = F([[tail, 7, 15], [P.barm, 9, 14], [legs, 10, 18], [tr, 10, 13], [hd, 9, 7], [P.armAim, 14, 9], [P.gun, 15, 7]]);
+    store.held = F([[tail, 7, 15], [P.barm, 9, 14], [hb, 7, 11], [legs, 10, 18], [tr, 10, 13], [hd, 8, 7], [P.armHeld, 14, 15]]);
+    store.talk = store.idle;
+    return store;
+  }
+  store.jump = F([[tailUp, 7, 15], [P.barmUp, 9, 9], [P.tuck, 10, 18], [tr, 10, 12], [hd, 9, 6], [P.armSwF, 15, 13]]);
+  store.fall = F([[tailUp, 7, 13], [P.barm, 9, 13], [P.fall, 10, 18], [tr, 10, 13], [hd, 9, 7], [P.armSwB, 14, 13]]);
+  store.punch0 = F([[tail, 6, 15], [P.barm, 10, 14], [P.legsW, 8, 18], [tr, 9, 13], [hd, 8, 7], [P.armBack, 12, 15]]);
+  store.punch1 = F([[tailFly, 4, 14], [P.barm, 10, 14], [P.legsW, 8, 18], [tr, 11, 13], [hd, 10, 7], [P.armFwd, 15, 15]]);
+  store.upper0 = F([[tail, 6, 17], [P.barm, 9, 17], [P.legsC, 9, 19], [P.torsoC, 10, 15], [hd, 9, 9], [P.armBack, 14, 17]]);
+  store.upper1 = F([[tailUp, 7, 14], [P.barm, 10, 14], [legs, 10, 18], [tr, 11, 12], [hd, 10, 6], [P.armUp, 16, 4]]);
+  store.slamUp = F([[tail, 7, 15], [P.barmUp, 9, 6], [legs, 10, 18], [tr, 10, 13], [hd, 9, 7], [P.armUp, 15, 4]]);
+  store.slamDown = F([[tailUp, 7, 12], [P.barm, 10, 16], [P.tuck, 9, 18], [tr, 10, 12], [hd, 9, 6], [P.armDown, 15, 16]]);
+  store.land = F([[tail, 6, 17], [P.barm, 9, 18], [P.legsC, 9, 19], [P.torsoC, 10, 15], [hd, 9, 9], [P.armDown, 15, 17]]);
+  store.air = F([[tailFly, 5, 13], [P.barm, 10, 14], [P.tuck, 10, 18], [tr, 11, 12], [hd, 10, 6], [P.armFwd, 15, 14]]);
+  store.dodge = F([[tailFly, 2, 15], [P.dash, 3, 20], [P.torsoC, 11, 16], [hd, 11, 10], [P.armSwB, 14, 17]]);
+  store.parry = F([[tail, 6, 15], [P.barmGuard, 13, 16], [P.legsW, 8, 18], [tr, 10, 13], [hd, 9, 7], [P.armGuard, 14, 14]]);
+  store.hurt = F([[tailUp, 6, 14], [P.barm, 8, 14], [legs, 10, 18], [tr, 9, 13], [hd, 7, 8], [P.armSwB, 13, 14]]);
   store.shoot = store.punch1;
-  store.dead = composeFrame(26, 25, 13, 23, [[P.dead, 4, 19]]);
+  store.dead = F([[P.dead, 4, 19]]);
   return store;
 }
+function buildAE() { buildHuman(PAL_AE, HUMAN_SRC, AE); }
 
-// ============================================================
-//  NPC (같은 뼈대, 팔레트·머리 모양 교체)
-// ============================================================
+// ---------- NPC ----------
 const NPC_PAL = {
-  client: { 1: '#7a5a44', 2: '#5c4232', 3: '#3a2a20', 4: '#e2bfa6', 5: '#b98d78', 6: '#1a1418', 7: '#9a7b5c', 8: '#6e5640', 9: '#4a3a2c', a: '#e2bfa6', b: '#b98d78', c: '#8a6858', d: '#c9a35a', e: '#3a3640', f: '#2a2630', g: '#191519', h: '#4a4350', k: '#c9a35a' },
-  civ: { 1: '#3a3a44', 2: '#2a2a32', 3: '#1a1a20', 4: '#e8c8b4', 5: '#bf9a88', 6: '#1a1418', 7: '#5a7a8a', 8: '#3e5866', 9: '#2a3c46', a: '#e8c8b4', b: '#bf9a88', c: '#8f6e60', d: '#7ab8d0', e: '#3a3640', f: '#2a2630', g: '#191519', h: '#4a4350', k: '#7ab8d0' },
-  morris: { 1: '#b48cff', 2: '#7d55e6', 3: '#4c2fa0', 4: '#e6c7b3', 5: '#bb937f', 6: '#9cff6a', 7: '#3e5a46', 8: '#2a4032', 9: '#1b2a21', a: '#e6c7b3', b: '#bb937f', c: '#8e6a5a', d: '#9cff6a', e: '#2a2a34', f: '#1c1c24', g: '#111116', h: '#3a3a48', k: '#9cff6a' },
-  man: { 1: '#4a4038', 2: '#3a322c', 3: '#241f1b', 4: '#d6b49c', 5: '#ab8774', 6: '#1a1418', 7: '#b4ae9e', 8: '#8f8a7c', 9: '#6a665c', a: '#d6b49c', b: '#ab8774', c: '#7e6152', d: '#d8d0b8', e: '#55524a', f: '#403e38', g: '#24221e', h: '#5a574e', k: '#d8d0b8' },
-  woman: { 1: '#8a5a3e', 2: '#6a422c', 3: '#43291a', 4: '#ecd0bc', 5: '#c3a08c', 6: '#1a1418', 7: '#bdb7a8', 8: '#9a9486', 9: '#757064', a: '#ecd0bc', b: '#c3a08c', c: '#94705e', d: '#e4dcc6', e: '#6a665c', f: '#55524a', g: '#2e2c27', h: '#6a675e', k: '#e4dcc6' },
-  cult: { 1: '#f2eee4', 2: '#d6d0c0', 3: '#a89f88', 4: '#e2c6b2', 5: '#b8957f', 6: '#1a1418', 7: '#f4f0e6', 8: '#d8d2c2', 9: '#aea68f', a: '#e2c6b2', b: '#b8957f', c: '#8a6a5a', d: '#d9b04a', e: '#d8d2c2', f: '#aea68f', g: '#7a725f', h: '#c8c0aa', k: '#d9b04a' },
+  client: { 1: '#9a7a5e', 2: '#7a5a44', 3: '#5c4232', 4: '#3a2a20', 5: '#ecc9b0', 6: '#d1a68e', 7: '#a67c68', 8: '#2a1c18', 9: '#d1a68e', m: '#a8896a', n: '#7a6048', o: '#584434', p: '#3a2c22', a: '#ecc9b0', b: '#d1a68e', c: '#a67c68', d: '#c9a35a', e: '#3a3640', f: '#2a2630', g: '#191519', h: '#4a4350', k: '#c9a35a' },
+  civ: { 1: '#5a5a66', 2: '#3e3e4a', 3: '#2c2c36', 4: '#1c1c24', 5: '#f0d2be', 6: '#d4ae9a', 7: '#a88474', 8: '#1a1418', 9: '#d4ae9a', m: '#6a90a2', n: '#466676', o: '#304a56', p: '#1e323a', a: '#f0d2be', b: '#d4ae9a', c: '#a88474', d: '#9ad0e0', e: '#3a3640', f: '#2a2630', g: '#191519', h: '#4a4350', k: '#9ad0e0' },
+  morris: { 1: '#d8b8ff', 2: '#a57cff', 3: '#7550d8', 4: '#4a2f98', 5: '#f0d0bc', 6: '#d4ab96', 7: '#a88070', 8: '#1a1418', 9: '#d4ab96', m: '#4e6e58', n: '#344c3c', o: '#22322a', p: '#16201b', a: '#f0d0bc', b: '#d4ab96', c: '#a88070', d: '#9cff6a', e: '#2a2a34', f: '#1c1c24', g: '#111116', h: '#3a3a48', k: '#9cff6a' },
+  man: { 1: '#6a5e54', 2: '#4a4038', 3: '#342c26', 4: '#221c18', 5: '#e2c0a6', 6: '#c69e86', 7: '#9a7664', 8: '#1a1418', 9: '#c69e86', m: '#c8c2b2', n: '#a29c8c', o: '#7c776a', p: '#56524a', a: '#e2c0a6', b: '#c69e86', c: '#9a7664', d: '#e4dcc6', e: '#55524a', f: '#403e38', g: '#24221e', h: '#5a574e', k: '#8a8474' },
+  woman: { 1: '#c08a62', 2: '#9a6440', 3: '#74462c', 4: '#4e2c1a', 5: '#f6dccb', 6: '#dfb9a4', 7: '#b48a76', 8: '#2a1418', 9: '#dfb9a4', m: '#d4cebe', n: '#ada796', o: '#868070', p: '#5e5a4e', a: '#f6dccb', b: '#dfb9a4', c: '#b48a76', d: '#e4dcc6', e: '#6a665c', f: '#55524a', g: '#2e2c27', h: '#6a675e', k: '#9a9484' },
+  cult: { 1: '#fbf8f0', 2: '#e8e2d2', 3: '#c4bba4', 4: '#968c74', 5: '#ecd0bc', 6: '#d0ae98', 7: '#a4826e', 8: '#1a1418', 9: '#d0ae98', m: '#fbf8f0', n: '#e2dccb', o: '#bdb49c', p: '#8e866e', a: '#ecd0bc', b: '#d0ae98', c: '#a4826e', d: '#d9b04a', e: '#d8d2c2', f: '#aea68f', g: '#7a725f', h: '#c8c0aa', k: '#d9b04a' },
 };
 const NPC_HEADS = {
-  short: ['..2111....', '.221111...', '3221111...', '3221111...', '.32144441.', '.3254464..', '..354445..', '...5445...'],
-  long: ['...2111...', '..221111..', '.3221111..', '.322114441', '.3254464..', '.3354444..', '.33544445.', '.33.445...'],
-  hood: ['...7777...', '..788887..', '.78888887.', '.7889444..', '.7894464..', '.789444...', '..99445...', '...9445...'],
-  glasses: ['..2111....', '.2211111..', '3221111...', '3221111111', '.32144441.', '.325dd6d..', '..354445..', '...5445...'],
-};
-const NPC_TORSO = {
-  coat: ['...7887...', '..788887..', '.7888888..', '.78888889.', '.788k8889.', '.7888889..', '.788889...'],
-  robe: ['...7d87...', '..78d887..', '.788d8887.', '.788d8889.', '.788d8889.', '.788d8889.', '.788d8889.', '.78889989.', '7788d99999'],
+  short: ['...2211.', '..322221', '.4322222', '.4322555', '.4326585', '..46556.', '..44766.'],
+  messy: ['..2..21.', '.3222211', '43222222', '.4322555', '.436dd5d', '..46556.', '..44766.'],
+  long: ['...2211.', '..322221', '.4322222', '.4322555', '.4326585', '.436556.', '.444766.'],
+  hood: ['...mmmm.', '..mnnnnm', '.mnnnnnm', '.mnoo555', '.mno6585', '.mno556.', '..nn66..'],
 };
 const NPC_SPR = {};
-function buildNPC(id, headK, torsoK) {
+function buildNPC(id, headK, opt = {}) {
   const pal = NPC_PAL[id];
-  const hd = part(NPC_HEADS[headK], pal), tr = part(NPC_TORSO[torsoK], pal);
-  const robe = torsoK === 'robe';
-  const S = {}, P = {};
-  for (const k of ['armHang', 'armSwF', 'armSwB', 'barm', 'legs', 'legsC', 'runA', 'runB', 'runC', 'runD']) P[k] = part(AE_PARTS_SRC[k], pal);
-  P.armAim = part(['78.', '88d', '.ab', '.b.', '...'], pal); // 총구를 머리로
-  P.gun = part(['ggh', 'g..'], { g: '#2a2a30', h: '#6a6a74' });
-  P.armHeld = part(['788aa', '889ab'], pal);
-  P.sit = part(['fee....', 'ffeeeee', '....ggh'], pal);
-  const F = (layers) => composeFrame(26, 25, 13, 23, layers);
-  const legs = robe ? null : P.legs; // 5줄 다리
-  S.idle = [F([[P.barm, 8, 15], [legs, 10, 18], [tr, 9, 13], [hd, 10, 6], [P.armHang, 16, 14]]), F([[P.barm, 8, 16], [legs, 10, 18], [tr, 9, 13], [hd, 10, 7], [P.armHang, 16, 15]])];
-  S.run = [
-    F([[P.barm, 8, 16], [robe ? null : P.runA, 8, 18], [tr, 10, 14], [hd, 11, 7], [P.armSwB, 15, 15]]),
-    F([[P.barm, 8, 15], [robe ? null : P.runB, 8, 18], [tr, 10, 13], [hd, 11, 6], [P.armHang, 16, 14]]),
-    F([[P.barm, 8, 16], [robe ? null : P.runC, 8, 18], [tr, 10, 14], [hd, 11, 7], [P.armSwF, 16, 15]]),
-    F([[P.barm, 8, 15], [robe ? null : P.runD, 8, 18], [tr, 10, 13], [hd, 11, 6], [P.armHang, 16, 14]]),
-  ];
-  S.crouch = F([[P.barm, 8, 18], [P.legsC, 9, 19], [tr, 9, 16], [hd, 9, 10], [P.armSwF, 15, 15]]);
-  S.sit = F([[P.sit, 9, 20], [tr, 8, 14], [hd, 9, 7], [P.armHeld, 14, 17]]);
-  S.aim = F([[P.barm, 8, 15], [legs, 10, 18], [tr, 9, 13], [hd, 10, 6], [P.armAim, 16, 9], [P.gun, 17, 8]]);
-  S.held = F([[P.barm, 8, 15], [legs, 10, 18], [tr, 9, 13], [hd, 9, 6], [P.armHeld, 15, 15]]);
-  S.talk = S.idle;
+  const src = Object.assign({}, HUMAN_SRC, {
+    head: NPC_HEADS[headK],
+    torso: opt.robe ? ['.mnnm.', 'mnnnnn', 'mnndnn', '.nndno', '.nndno', '.nndno', '.nndno', 'mnndop', 'mnnoop'] : HUMAN_SRC.torso,
+    tail: opt.robe ? ['.n', 'no', 'no', 'op'] : ['.nm', 'nno', 'no.'],
+    tailFly: opt.robe ? ['nno', 'oo.'] : ['nmm', 'oo.'],
+    hairBack: headK === 'long' ? ['.4', '43', '43', '43', '4.'] : null,
+    armAim: ['mn.', 'nn.', '.na', '.ab'],
+    gun: ['ggh', 'g..'],
+    armHeld: ['mnaa', 'nnab'],
+    sit: ['fee....', 'ffeeeee', '....ggh'],
+  });
+  if (!src.hairBack) delete src.hairBack;
+  const P = {}; for (const k in src) if (src[k]) P[k] = src[k];
+  const S = {};
+  buildHuman(pal, P, S, { npc: true, robe: opt.robe, noTail: !!opt.noTail });
   NPC_SPR[id] = S;
 }
 
@@ -382,41 +377,42 @@ function buildFusion() {
 //  초상화 (대사창·컷인용 32x32)
 // ============================================================
 const PORTRAIT_AE_SRC = [
-  '..........1111111...............',
-  '.......11111111111111...........',
-  '.....1111122111111111111........',
-  '....111122221111111111111.......',
-  '...11122222211111111111111......',
-  '..1112222322211111111111111.....',
-  '..112223333221111111111111111...',
-  '.11222333322211111111211111111..',
-  '.12223333222111112111121111111..',
-  '.1223333322211112211112211111...',
-  '12233333222111122211112221111...',
-  '1223333322211112224444222111....',
-  '123333332211112244444442221.....',
-  '12333332221112244444444421......',
-  '1233333222112444444444444.......',
-  '1233335522114446644444664.......',
-  '123335555224444d64444446d.......',
-  '.23355445524444444444444........',
-  '.2335544552444444444444.........',
-  '..33554455244444444544..........',
-  '..3355555524444444554...........',
-  '...335555524444445544...........',
-  '....3555555544444554............',
-  '.....99555555544554.............',
-  '....79999555555554..............',
-  '...7888999955555...dd...........',
-  '..788888999999.....d............',
-  '.78888888899999...dd............',
-  '788888888889999.ddd.............',
-  '7888888888888999dd..............',
-  '78888888888888899d..............',
-  '78888888888888889d..............',
+  '............222222222...........',
+  '.........222211111111122........',
+  '.......3221113111111111122......',
+  '......332111311222211112222.....',
+  '.....33332131222222222222232....',
+  '....3333323222221111122222322...',
+  '....3333222321111111222322322...',
+  '...34333222322132223222322232...',
+  '...44333222311231123112322232...',
+  '...44333222311231123212232232...',
+  '..344333222312661226612232222...',
+  '..44433322632255222552266222....',
+  '..4443332256225562255625522.....',
+  '..4443332266665552255535562.....',
+  '..4443332666000052655000552.....',
+  '..44433326660w8953555w855523....',
+  '..444333276668895635589555.3....',
+  '...44333.766699555555555553.....',
+  '...44333.66665555555557555......',
+  '...44333...66555555555755.......',
+  '...4433....66555555555555.......',
+  '....433.....655555555555........',
+  '....43..on..5555555rr55..nm.....',
+  '.......ooon..555555555.nndmm....',
+  '.....oooooonn75666665.nnndmmm...',
+  '....oooooooopppp666ppnnnndmmmm..',
+  '...oooooooonnpppppppnnnndmmmmmm.',
+  '..ooooooooonnpppppppnnnndmmmmmm.',
+  '..oooooooonnnnpppppnnnnndmmmmmm.',
+  '..ooooooonnnnnnnnnnnnnndmmmmmmmm',
+  '.oooooooonnnnnnnnnnnnnndmmmmmmmm',
+  '.ooooooonnnnnnnnnnnnnnndmmmmmmmm',
 ];
 let PORTRAIT_AE = null;
-function buildPortrait() { PORTRAIT_AE = withOutline(fromGrid(PORTRAIT_AE_SRC, PAL_AE)); }
+const PAL_PORTRAIT = { 1: '#f7f9fd', 2: '#d3d9e6', 3: '#9aa4bb', 4: '#5f6a86', 5: '#f6dfd2', 6: '#e2bcaa', 7: '#b48676', 8: '#7ffaff', 9: '#1a7f99', 0: '#1e1a2a', w: '#ffffff', r: '#c47a74', m: '#737d9c', n: '#4a5068', o: '#30344a', p: '#1e2030', d: '#38e0ff' };
+function buildPortrait() { PORTRAIT_AE = withOutlineSel(fromGrid(PORTRAIT_AE_SRC, PAL_PORTRAIT), '#07060b', 0.6); }
 
 // ============================================================
 //  이펙트 스프라이트
@@ -518,7 +514,7 @@ function bigWidth(str, sp = 1) { return String(str).length * (9 - 2 + sp); }
 // ============================================================
 function buildArt() {
   buildAE();
-  buildNPC('client', 'short', 'coat'); buildNPC('civ', 'short', 'coat'); buildNPC('morris', 'glasses', 'coat');
-  buildNPC('man', 'short', 'coat'); buildNPC('woman', 'long', 'coat'); buildNPC('cult', 'hood', 'robe');
+  buildNPC('client', 'short'); buildNPC('civ', 'short'); buildNPC('morris', 'messy');
+  buildNPC('man', 'short'); buildNPC('woman', 'long'); buildNPC('cult', 'hood', { robe: true });
   buildBots(); buildFusion(); buildPortrait(); buildFX(); buildIcons(); buildDigits();
 }

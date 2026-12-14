@@ -9,7 +9,7 @@ const G = {
   player: null, enemies: [], projs: [], parts: [], pickups: [], npcs: [], haz: [], decoy: null, boss: null,
   cam: { x: 0, shake: 0, tx: null }, hitstop: 0, fx: {}, cds: [], lock: null, waves: null, evI: 0, busy: false,
   combo: 0, comboT: 0, flash: 0, flashC: '#fff', blind: 0, chase: null, escape: null, seen: new Set(), cp: null, fade: 0,
-  ts: 1, slowmo: 0, killSlow: 0, seqQ: null, seqW: 0, cine: false, lbox: 0, banners: [], sys: [], tipNow: null, glitch: 0,
+  ts: 1, slowmo: 0, killSlow: 0, parrySlow: 0, impact: 0, impactKind: null, impactPos: null, zoom: null, lines: null, seqQ: null, seqW: 0, cine: false, lbox: 0, banners: [], sys: [], tipNow: null, glitch: 0,
   stats: null,
 };
 const unlocked = id => G.save.dev || G.save.chips.includes(id);
@@ -29,6 +29,55 @@ function updSeq() {
 function cineOn(lb = true) { G.cine = true; if (lb) G.lboxT = 1; if (G.player && G.player.st !== 'dead') { setSt(G.player, 'cut'); G.player.cutPose = null; } releaseAll(); }
 function cineOff() { G.cine = false; G.lboxT = 0; G.cam.tx = null; if (G.player && G.player.st === 'cut') setSt(G.player, 'normal'); }
 function releaseAll() { for (const k in Input.down) Input.down[k] = false; TC.joy = null; TC.skill = null; TC.btn = {}; TC.ptrs.clear(); if (TC.ring) closeRing(); }
+
+// ---------- 타격 연출: 임팩트 프레임 · 줌 펀치 · 집중선 ----------
+function impact(kind, x, y, n) {
+  if (G.save.flashFx === false) return;
+  if (kind === 'kill' && G.t - (G.lastImpactT ?? -99) < 12) return;
+  G.impact = n; G.impactKind = kind; G.impactPos = { x, y }; G.lastImpactT = G.t;
+}
+function zoomPunch(x, y, amt, dur) { G.zoom = { x, y, amt, dur, e: 0 }; }
+function speedLines(x, y, t) { G.lines = { x, y, t, max: t, seed: (Math.random() * 1000) | 0 }; }
+const actC = document.createElement('canvas'), actG = actC.getContext('2d');
+const zoomC = document.createElement('canvas'), zoomG = zoomC.getContext('2d');
+function radial(fx, fy, col, n, seed, r0 = 16, alpha = 1) {
+  const rr = seeded(seed * 7919 + 13);
+  ctx.fillStyle = col; ctx.globalAlpha = alpha;
+  for (let i = 0; i < n; i++) {
+    const a = rr() * Math.PI * 2, w = 0.015 + rr() * 0.045, R = W + H, r1 = r0 + rr() * 34;
+    ctx.beginPath(); ctx.moveTo(fx + Math.cos(a) * r1, fy + Math.sin(a) * r1);
+    ctx.lineTo(fx + Math.cos(a - w) * R, fy + Math.sin(a - w) * R); ctx.lineTo(fx + Math.cos(a + w) * R, fy + Math.sin(a + w) * R); ctx.closePath(); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+function renderImpact(cx, sx, sy) {
+  if (actC.width !== W || actC.height !== H) { actC.width = W; actC.height = H; }
+  actG.imageSmoothingEnabled = false; actG.clearRect(0, 0, W, H);
+  const saved = ctx; ctx = actG; ctx.save(); ctx.translate(-cx + sx, OY + sy);
+  try { if (G.boss && (G.boss.fighting || G.boss.kind !== 'fusion')) G.boss.draw(); drawNpcs(); G.enemies.forEach(e => { if (e.hp > 0 || e.dead > 25) drawEnemyRaw(e); }); drawPlayer(); }
+  finally { ctx.restore(); ctx = saved; }
+  const inv = G.impact % 2 === 0;
+  actG.globalCompositeOperation = 'source-in'; actG.fillStyle = inv ? '#f4f1ea' : '#08070c'; actG.fillRect(0, 0, W, H); actG.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = inv ? '#08070c' : '#f4f1ea'; ctx.fillRect(0, 0, W, H);
+  const fx = G.impactPos.x - cx + sx, fy = G.impactPos.y + OY + sy;
+  radial(fx, fy, inv ? '#f4f1ea' : '#08070c', G.impactKind === 'kill' ? 16 : 26, G.lastImpactT + G.impact, 14);
+  ctx.drawImage(actC, 0, 0);
+}
+function drawSpeedLines(cx, sx, sy) {
+  const L = G.lines, k = L.t / L.max, fx = L.x - cx + sx, fy = L.y + OY + sy;
+  ctx.globalCompositeOperation = 'lighter';
+  radial(fx, fy, '#c8f6ff', 20, L.seed + (L.t >> 1), 20 + (1 - k) * 34, 0.4 * k);
+  ctx.globalCompositeOperation = 'source-over';
+}
+function applyZoom(cx, sx, sy) {
+  const Z = G.zoom, p = Z.e / Z.dur, z = 1 + Z.amt * Math.pow(1 - p, 2);
+  if (z <= 1.002) return;
+  if (zoomC.width !== W || zoomC.height !== H) { zoomC.width = W; zoomC.height = H; }
+  zoomG.imageSmoothingEnabled = false; zoomG.drawImage(cv, 0, 0);
+  const sw = W / z, sh = H / z;
+  const fx = clamp(Z.x - cx + sx, sw / 2, W - sw / 2), fy = clamp(Z.y + OY + sy, sh / 2, H - sh / 2);
+  ctx.drawImage(zoomC, Math.round(fx - sw / 2), Math.round(fy - sh / 2), Math.round(sw), Math.round(sh), 0, 0, W, H);
+}
 
 // ---------- 메시지 · 배너 ----------
 const sysSeen = {};
@@ -193,7 +242,8 @@ function updBoss(dt) {
   if (!b.alive && !b.dying) {
     b.dying = 110; G.haz = []; G.projs = G.projs.filter(p => p.from !== 'e');
     G.enemies.forEach(e => { if (e.hp > 0) killEnemy(e); });
-    sfx('bigboom'); G.flash = 12; G.flashC = '#ffffff'; G.killSlow = 70; G.hitstop = 10; stopBGM(); cineOn(true);
+    sfx('bigboom'); G.killSlow = 70; G.hitstop = 10; stopBGM(); cineOn(true);
+    const fp = b.focus(); impact('boss', fp.x, fp.y, 4); zoomPunch(fp.x, fp.y, 0.22, 50); speedLines(fp.x, fp.y, 40);
     G.cam.tx = b.focus().x - W / 2;
   }
   if (b.dying) {
@@ -392,10 +442,14 @@ function update() {
   let tgt = 1;
   if (TC.ring) tgt = 0.15;
   else if (G.tipNow && TIPS[G.tipNow.id].slow && G.tipNow.t < 90) tgt = 0.12;
+  else if (G.parrySlow > 0) tgt = 0.2;
   else if (G.killSlow > 0) tgt = 0.25;
   else if (G.slowmo > 0) tgt = 0.3;
-  G.ts = approach(G.ts, tgt, tgt < G.ts ? 0.25 : 0.06);
-  if (G.slowmo > 0) G.slowmo--; if (G.killSlow > 0) G.killSlow--;
+  G.ts = approach(G.ts, tgt, tgt < G.ts ? 0.4 : 0.08);
+  if (G.slowmo > 0) G.slowmo--; if (G.killSlow > 0) G.killSlow--; if (G.parrySlow > 0) G.parrySlow--;
+  if (G.impact > 0) G.impact--;
+  if (G.zoom && ++G.zoom.e >= G.zoom.dur) G.zoom = null;
+  if (G.lines && --G.lines.t <= 0) G.lines = null;
   if (G.tipNow) { G.tipNow.t++; if (G.tipNow.t > 200) tipDone(G.tipNow.id); }
   for (const b of G.banners) b.t++; G.banners = G.banners.filter(b => b.t < bannerDur(b));
   for (const s of G.sys) s.t++; G.sys = G.sys.filter(s => s.t < 220);
@@ -468,6 +522,8 @@ function render() {
   for (const o of G.objs) if (o.t === 'sign') drawObj(o, G.t);
   drawParts('top');
   ctx.restore();
+  if (G.lines) drawSpeedLines(cx, sx, sy);
+  if (G.impact > 0 && G.impactPos) renderImpact(cx, sx, sy);
   // 화면 효과
   if (G.fx.slow > 0) { ctx.fillStyle = 'rgba(60,140,255,0.10)'; ctx.fillRect(0, 0, W, H); vignette('rgba(20,60,140,0.55)'); }
   if (G.fx.transcend > 0) vignette('rgba(120,60,200,0.4)');
@@ -478,6 +534,7 @@ function render() {
   if (G.flash > 0) { ctx.globalAlpha = Math.min(0.65, G.flash / 12); ctx.fillStyle = G.flashC; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
   if (G.glitch > 0) drawGlitch(G.glitch);
   if (G.fade) { const a = G.fade > 0 ? G.fade / 24 : Math.min(1, -G.fade / 22); ctx.fillStyle = `rgba(0,0,0,${a})`; ctx.fillRect(0, 0, W, H); }
+  if (G.zoom) applyZoom(cx, sx, sy);
 }
 function vignette(c) {
   const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.66);

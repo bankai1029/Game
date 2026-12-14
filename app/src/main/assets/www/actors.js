@@ -30,23 +30,26 @@ function physics(e, dt) {
       for (const s of G.solids) if (e.x + hw > s.x && e.x - hw < s.x + s.w && e.y - e.h < s.y + s.h && oy - e.h >= s.y + s.h - 0.5) { e.y = s.y + s.h + e.h; e.vy = 0; }
     }
   }
+  if (e === G.player && e.y < 18) { e.y = 18; if (e.vy < 0) e.vy = 0; }
   const [L, R] = bounds();
   if (e.x - hw < L) { e.x = L + hw; if (e.vx < 0) e.vx = 0; e.hitWall = true; }
   if (e.x + hw > R) { e.x = R - hw; if (e.vx > 0) e.vx = 0; e.hitWall = true; }
   if (e.drop > 0) e.drop -= dt;
   if (e.onG) for (const o of G.convs) if (Math.abs(e.y - o.y) < 1 && e.x > o.x && e.x < o.x + o.w) e.belt = o.dir * o.spd;
 }
-function body(e) { return { x: e.x - e.w / 2, y: e.y - e.h, w: e.w, h: e.h }; }
+function body(e) { return e.fly ? { x: e.x - e.w / 2, y: e.y - e.h / 2, w: e.w, h: e.h } : { x: e.x - e.w / 2, y: e.y - e.h, w: e.w, h: e.h }; }
 
 // ============================================================
 //  플레이어 A.E.
 // ============================================================
+const JUMP_V = -6.5; // 기본 점프 속도 (예전 -5.2의 1.25배)
 const maxHp = () => PLAYER_BASE.hp + (G.save.lvl - 1) * PLAYER_BASE.hpPerLv;
 const playerAtk = () => PLAYER_BASE.atk + (G.save.lvl - 1) * PLAYER_BASE.atkPerLv;
 // box = [앞 거리, 발 기준 y, 폭, 높이]
 const ATK = {
   1: { dur: 16, act: [4, 8], cancel: 9, box: [2, -12, 15, 9], dmg: 1.0, kx: 2.2, ky: -0.8, pose: 'punch1', pre: 'punch0', sfx: 'punch', lunge: 1.4 },
-  2: { dur: 21, act: [5, 10], cancel: 11, box: [0, -22, 14, 21], dmg: 1.25, kx: 0.9, ky: -3.9, pose: 'upper1', pre: 'upper0', sfx: 'upper', type: 'up', hop: -1.5 },
+  2: { dur: 21, act: [5, 10], cancel: 11, box: [0, -22, 14, 21], dmg: 1.25, kx: 0.9, ky: -3.9, pose: 'upper1', pre: 'upper0', sfx: 'upper', type: 'up' },
+  3: { dur: 27, act: [10, 12], cancel: 19, box: [-20, -28, 52, 30], dmg: 1.8, kx: 3.2, ky: -2.8, pose: 'land', pre: 'slamUp', sfx: 'slam', type: 'slam', radial: true, big: true },
   air: { dur: 15, act: [3, 8], cancel: 9, box: [1, -14, 15, 11], dmg: 0.9, kx: 1.8, ky: -1.6, pose: 'air', pre: 'jump', sfx: 'punch' },
 };
 function makePlayer(x, y = GROUND) {
@@ -62,7 +65,7 @@ function startAtk(p, key) {
 function startSlam(p, fromAir) {
   setSt(p, 'slam'); p.hitIds = new Set(); p.buf = 0;
   if (fromAir) { p.slamPh = 1; p.vy = 6.5; p.vx = 0; }
-  else { p.slamPh = 0; p.vy = G.fx.gravity > 0 ? -5.2 : -4.3; p.vx = p.face * 0.9; sfx('jump'); }
+  else { p.slamPh = 0; p.vy = -5.4; p.vx = p.face * 0.9; sfx('jump'); }
 }
 
 function updPlayer(dt) {
@@ -96,11 +99,10 @@ function updPlayer(dt) {
     if (p.jbuf > 0) {
       if (I.down && p.onG && p.y < GROUND && G.plats.some(q => Math.abs(q.y - p.y) < 1 && p.x > q.x && p.x < q.x + q.w)) { p.drop = 10; p.y += 1; p.jbuf = 0; }
       else if (p.onG || p.coyote > 0 || (gravOn && p.jumps < 2)) {
-        p.vy = gravOn ? -6.3 : -5.2; p.jumps = (p.onG || p.coyote > 0) ? 1 : p.jumps + 1; p.onG = false; p.coyote = 0; p.jbuf = 0; sfx('jump');
+        p.vy = JUMP_V; p.jumps = (p.onG || p.coyote > 0) ? 1 : p.jumps + 1; p.onG = false; p.coyote = 0; p.jbuf = 0; sfx('jump');
         if (p.jumps > 1) { burst(p.x, p.y, 8, '#52f2ff', 1.4); G.parts.push({ type: 'ring', x: p.x, y: p.y, t: 10, max: 10, r: 10, c: '#52f2ff' }); }
       }
     }
-    if (!p.onG && Input.down.jump === false && p.vy < -2) p.vy += 0.18 * dt; // 짧게 누르면 낮은 점프
     if (Pr.attack) {
       if (p.onG) startAtk(p, 1);
       else if (I.down) startSlam(p, true);
@@ -116,18 +118,26 @@ function updPlayer(dt) {
       p.fired = true; sfx(a.sfx);
       if (a.lunge) p.vx = p.face * a.lunge;
       if (a.hop) p.vy = a.hop;
+      if (p.atk === 3) { // 제자리 내려찍기
+        G.cam.shake = Math.max(G.cam.shake, 5); dust(p.x + p.face * 6, p.y, 16);
+        G.parts.push({ type: 'ring', x: p.x + p.face * 6, y: p.y, t: 14, max: 14, r: 36, c: '#c8f6ff' });
+        G.parts.push({ type: 'crack', x: p.x + p.face * 6, y: p.y, t: 90, max: 90 });
+        G.hitstop = Math.max(G.hitstop, 3);
+      }
       G.parts.push({ type: 'swish', x: p.x + p.face * 8, y: p.y + a.box[1] + a.box[3] / 2, face: p.face, kind: p.atk, t: 6, max: 6 });
     }
     if (p.stT >= a.act[0] && p.stT <= a.act[1]) {
       const b = a.box, bx = p.face > 0 ? p.x + b[0] : p.x - b[0] - b[2];
-      playerHit({ x: bx, y: p.y + b[1], w: b[2], h: b[3] }, a.dmg, a.kx * p.face, a.ky, { type: a.type || 'punch' });
+      playerHit({ x: bx, y: p.y + b[1], w: b[2], h: b[3] }, a.dmg, a.kx * p.face, a.ky, { type: a.type || 'punch', radial: a.radial, big: a.big });
     }
     if (p.stT >= a.cancel && p.buf) {
       if (p.atk === 1 && p.onG) startAtk(p, 2);
-      else if (p.atk === 2) startSlam(p, false);
+      else if (p.atk === 2 && p.onG) startAtk(p, 3);
+      else if (p.atk === 3 && p.onG) startAtk(p, 1);
       else if (p.atk === 'air' && !p.onG) { if (Input.down.down) startSlam(p, true); else if (p.airN < 3) startAtk(p, 'air'); }
       else if (p.atk === 'air' && p.onG) startAtk(p, 1);
-    } else if (p.stT >= a.dur) setSt(p, 'normal');
+    }
+    if (p.st === 'attack' && p.stT >= ATK[p.atk].dur) setSt(p, 'normal');
   } else if (p.st === 'slam') {
     if (p.slamPh === 0) {
       if (p.vy >= -0.5 || p.stT > 18) { p.slamPh = 1; p.vy = 6.5; p.vx = 0; p.hitIds = new Set(); }
@@ -227,6 +237,7 @@ function damageEnemy(e, dmg, kx, ky, opt, hx, hy) {
 }
 function killEnemy(e) {
   e.hp = 0; e.dead = 30; sfx('boom');
+  impact('kill', e.x, e.fly ? e.y : e.y - 10, 2); G.hitstop = Math.max(G.hitstop, 5);
   fxAt(FX.boom, e.x, e.y - 10, 0.6); scrap(e.x, e.y - 10, 8);
   gainExp(ENEMY[e.type].exp);
   G.stats.kills++;
@@ -241,17 +252,21 @@ function hurtPlayer(dmg, srcX, opt = {}) {
   const parrying = (p.st === 'parry' && p.stT <= 11) || (G.fx.overclock > 0 && !opt.unparryable);
   if (parrying && !opt.unparryable) {
     if (p.st === 'parry') p.stT = 13;
-    p.inv = Math.max(p.inv, 22);
-    G.hitstop = 7; G.flash = 5; G.flashC = '#52f2ff'; G.slowmo = 18;
-    fxAt(FX.hitC, p.x + p.face * 7, p.y - 9); spark(p.x + p.face * 7, p.y - 9, '#52f2ff', 16);
-    G.parts.push({ type: 'ring', x: p.x + p.face * 7, y: p.y - 9, t: 12, max: 12, r: 22, c: '#52f2ff', round: true });
+    p.inv = Math.max(p.inv, 30);
+    const px = p.x + p.face * 7, py = p.y - 9;
+    G.hitstop = 6; G.parrySlow = 26;
+    impact('parry', px, py, 3); zoomPunch(px, py, 0.16, 24); speedLines(px, py, 16);
+    fxAt(FX.hitC, px, py); spark(px, py, '#52f2ff', 22); spark(px, py, '#ffffff', 10);
+    G.parts.push({ type: 'ring', x: px, y: py, t: 16, max: 16, r: 34, c: '#52f2ff', round: true });
+    G.parts.push({ type: 'ring', x: px, y: py, t: 22, max: 22, r: 60, c: '#c8f6ff', round: true });
+    G.parts.push({ type: 'ring', x: px, y: p.y, t: 18, max: 18, r: 46, c: '#52f2ff' });
     sfx('parry'); G.stats.parries++;
     if (opt.attacker) {
       if (opt.attacker.boss) opt.attacker.onParry && opt.attacker.onParry();
       else if (opt.attacker.type === 'bomber') { opt.attacker.parried = 40; opt.attacker.vx = p.face * 3.2; opt.attacker.vy = -1; }
       else { opt.attacker.st = 'stun'; opt.attacker.t = 70; opt.attacker.vx = -opt.attacker.face * 1.5; }
     }
-    bigText('PARRY', p.x, p.y - 26, '#52f2ff');
+    bigText('PARRY', p.x, p.y - 28, '#52f2ff');
     tipDone('parry'); tipDone('shot'); tipDone('bomber');
     return 'parry';
   }
@@ -409,6 +424,10 @@ function enemyFrame(e) {
   if (Math.abs(e.vx) > 0.1) return S.walk[Math.floor(e.anim / 10) % 2];
   return S.idle[Math.floor(e.anim / 30) % 2];
 }
+function drawEnemyRaw(e) {
+  if (e.type === 'turret') { drawFrame(BOT.turret.body, e.x, e.y + 4, e.face); return; }
+  drawFrame(enemyFrame(e), e.x, e.y + (e.fly ? Math.sin(e.anim / 10) * 1.5 + 4 : 0), e.face);
+}
 function drawEnemy(e) {
   const heat = G.fx.heat > 0;
   if (e.hp <= 0) return;
@@ -427,7 +446,8 @@ function drawEnemy(e) {
   ctx.globalAlpha = 1;
   if (e.type === 'cop' && Math.floor(e.anim / 12) % 2) { ctx.globalCompositeOperation = 'lighter'; glowDot(e.x + e.face * 2, e.y - 19, 6, Math.floor(e.anim / 24) % 2 ? '#ff3d50' : '#3d8bff', 0.5); ctx.globalCompositeOperation = 'source-over'; }
   if (e.st === 'stun') for (let i = 0; i < 3; i++) rect(e.x - 5 + i * 5, e.y - 25 - ((G.t / 4 + i) % 3), 1, 1, '#ffe36a');
-  if (e.hp < e.max) { rect(e.x - 8, e.y - e.h - 7, 16, 3, '#0c0b12'); rect(e.x - 7, e.y - e.h - 6, 14 * e.hp / e.max, 1, '#ff5a6e'); }
+  const hy = e.fly ? e.y - 12 : e.y - e.h - 7;
+  if (e.hp < e.max) { rect(e.x - 8, hy, 16, 3, '#0c0b12'); rect(e.x - 7, hy + 1, 14 * e.hp / e.max, 1, '#ff5a6e'); }
   if (e.st === 'wind' && e.type !== 'drone' && e.type !== 'bomber') { const k = 1 - e.t / (ENEMY[e.type].wind || 26); rect(e.x - 1, e.y - e.h - 14, 3, 5, '#ffe36a'); rect(e.x - 1, e.y - e.h - 8, 3, 2, '#ffe36a'); if (k > 0.6 && G.t % 4 < 2) rect(e.x - 2, e.y - e.h - 15, 5, 9, '#fff'); }
 }
 
