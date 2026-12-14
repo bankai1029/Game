@@ -8,48 +8,13 @@
 </head>
 <body>
 <canvas id="game"></canvas>
-
-<div id="hud" class="hidden">
-  <div id="hpwrap">
-    <div id="lv">Lv 1</div>
-    <div class="bar"><div id="hpbar"></div></div>
-    <div class="bar thin"><div id="expbar"></div></div>
-  </div>
-  <div id="bosswrap" class="hidden">
-    <div id="bossname"></div>
-    <div class="bar boss"><div id="bossbar"></div></div>
-  </div>
-  <div id="combo"></div>
-  <div id="skills"></div>
-  <button id="pausebtn">II</button>
-</div>
-
-<div id="controls" class="hidden">
-  <div id="dpad"><div class="dl">◀</div><div class="dd">▼</div><div class="dr">▶</div></div>
-  <div id="btns">
-    <div class="btn" id="b-parry" data-k="parry">패링</div>
-    <div class="btn" id="b-dodge" data-k="dodge">회피</div>
-    <div class="btn big" id="b-attack" data-k="attack">공격</div>
-    <div class="btn big" id="b-jump" data-k="jump">점프</div>
-  </div>
-</div>
-
-<div id="toast"></div>
-<div id="card" class="hidden"><div id="cardsub"></div><div id="cardtitle"></div></div>
-
-<div id="dialog" class="hidden">
-  <div id="dwho"></div>
-  <div id="dtext"></div>
-  <div id="dnext">▼</div>
-</div>
-
-<div id="menu" class="screen hidden"></div>
-
 <script src="dialogue.js"></script>
-<script src="engine.js"></script>
-<script src="gfx.js"></script>
+<script src="art.js"></script>
+<script src="bossart.js"></script>
+<script src="core.js"></script>
+<script src="world.js"></script>
 <script src="data.js"></script>
-<script src="entities.js"></script>
+<script src="actors.js"></script>
 <script src="bosses.js"></script>
 <script src="game.js"></script>
 <script src="ui.js"></script>
